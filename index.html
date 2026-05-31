@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMM AI-агент | LinkedIn</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f3f2ef; min-height: 100vh; }
+    #root { max-width: 680px; margin: 0 auto; padding: 16px; }
+
+    .header { background: #0a66c2; color: white; padding: 20px 24px; border-radius: 12px; margin-bottom: 20px; }
+    .header h1 { font-size: 22px; font-weight: 700; }
+    .header p { font-size: 13px; opacity: 0.85; margin-top: 4px; }
+
+    .card { background: white; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .card h2 { font-size: 16px; font-weight: 600; color: #191919; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab { padding: 8px 16px; border-radius: 20px; border: 1.5px solid #0a66c2; color: #0a66c2; font-size: 14px; cursor: pointer; background: white; transition: all 0.2s; }
+    .tab.active { background: #0a66c2; color: white; }
+    .tab:hover:not(.active) { background: #e8f0fb; }
+
+    label { display: block; font-size: 13px; color: #555; margin-bottom: 6px; font-weight: 500; }
+    textarea, input, select {
+      width: 100%; padding: 10px 12px; border: 1.5px solid #ddd; border-radius: 8px;
+      font-size: 14px; font-family: inherit; resize: vertical; transition: border-color 0.2s;
+    }
+    textarea:focus, input:focus, select:focus { outline: none; border-color: #0a66c2; }
+    textarea { min-height: 100px; }
+
+    .field { margin-bottom: 14px; }
+
+    .btn { padding: 10px 24px; background: #0a66c2; color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+    .btn:hover { background: #004182; }
+    .btn:disabled { background: #9cb8d9; cursor: not-allowed; }
+    .btn-outline { background: white; color: #0a66c2; border: 1.5px solid #0a66c2; }
+    .btn-outline:hover { background: #e8f0fb; }
+    .btn-sm { padding: 6px 14px; font-size: 13px; }
+
+    .result { background: #f9f9f9; border: 1.5px solid #e0e0e0; border-radius: 8px; padding: 14px; margin-top: 14px; white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: #191919; }
+    .result-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+    .loading { display: flex; align-items: center; gap: 10px; color: #0a66c2; font-size: 14px; margin-top: 14px; }
+    .spinner { width: 20px; height: 20px; border: 2.5px solid #e0e0e0; border-top-color: #0a66c2; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .badge { display: inline-block; padding: 2px 8px; background: #e7f3ff; color: #0a66c2; border-radius: 10px; font-size: 12px; font-weight: 500; }
+    .saved-notice { color: #057642; font-size: 13px; margin-top: 6px; }
+    .error { color: #cc1016; font-size: 13px; margin-top: 8px; background: #fff0f0; padding: 10px; border-radius: 8px; }
+
+    .api-banner { background: #fff7e6; border: 1.5px solid #f5a623; border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+    .api-banner p { font-size: 13px; color: #7a5200; margin-bottom: 8px; }
+    .api-banner a { color: #0a66c2; }
+
+    .ideas-list { list-style: none; }
+    .ideas-list li { padding: 10px 12px; border-bottom: 1px solid #f0f0f0; font-size: 14px; line-height: 1.5; display: flex; gap: 10px; }
+    .ideas-list li:last-child { border-bottom: none; }
+    .idea-num { color: #0a66c2; font-weight: 700; min-width: 22px; }
+
+    .tone-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tone-btn { padding: 6px 14px; border-radius: 16px; border: 1.5px solid #ddd; font-size: 13px; cursor: pointer; background: white; color: #444; transition: all 0.2s; }
+    .tone-btn.active { border-color: #0a66c2; background: #e8f0fb; color: #0a66c2; font-weight: 600; }
+
+    .copy-success { color: #057642; font-size: 13px; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+const STORAGE_KEY = 'smm_agent_profile';
+const API_KEY_STORAGE = 'smm_agent_apikey';
+
+const TONES = ['Профессиональный', 'Вдохновляющий', 'Личный', 'Экспертный', 'Лёгкий'];
+
+function App() {
+  const [tab, setTab] = useState('post');
+  const [profile, setProfile] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; }
+  });
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem(API_KEY_STORAGE) || '');
+  const [profileSaved, setProfileSaved] = useState(false);
+
+  const saveProfile = (p) => {
+    setProfile(p);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(p));
+    setProfileSaved(true);
+    setTimeout(() => setProfileSaved(false), 2000);
+  };
+
+  const saveApiKey = (k) => {
+    setApiKey(k);
+    localStorage.setItem(API_KEY_STORAGE, k);
+  };
+
+  return (
+    <div>
+      <div className="header">
+        <h1>✍️ SMM AI-агент</h1>
+        <p>LinkedIn-посты в твоём голосе — за 10 секунд</p>
+      </div>
+
+      {!apiKey && (
+        <div className="api-banner">
+          <p><strong>Введи Claude API Key</strong> для работы агента. Получи бесплатно на <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a></p>
+          <ApiKeyInput value={apiKey} onChange={saveApiKey} />
+        </div>
+      )}
+
+      <div className="tabs">
+        {[['post','📝 Пост из заметки'],['photo','📸 Подпись к фото'],['ideas','💡 Идеи'],['profile','👤 Профиль']].map(([id, label]) => (
+          <button key={id} className={`tab ${tab===id?'active':''}`} onClick={()=>setTab(id)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === 'post' && <PostTab profile={profile} apiKey={apiKey} />}
+      {tab === 'photo' && <PhotoTab profile={profile} apiKey={apiKey} />}
+      {tab === 'ideas' && <IdeasTab profile={profile} apiKey={apiKey} />}
+      {tab === 'profile' && (
+        <ProfileTab profile={profile} onSave={saveProfile} saved={profileSaved} apiKey={apiKey} onApiKey={saveApiKey} />
+      )}
+    </div>
+  );
+}
+
+function ApiKeyInput({ value, onChange }) {
+  const [v, setV] = useState(value);
+  return (
+    <div style={{display:'flex',gap:8}}>
+      <input type="password" placeholder="sk-ant-..." value={v} onChange={e=>setV(e.target.value)} style={{flex:1}} />
+      <button className="btn btn-sm" onClick={()=>onChange(v)}>Сохранить</button>
+    </div>
+  );
+}
+
+async function callClaude(apiKey, systemPrompt, userMessage) {
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-5',
+      max_tokens: 1024,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userMessage }],
+    }),
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error?.message || `Ошибка ${resp.status}`);
+  }
+  const data = await resp.json();
+  return data.content[0].text;
+}
+
+function buildSystemPrompt(profile) {
+  return `Ты — персональный SMM-агент для LinkedIn.
+Автор: ${profile.name || 'эксперт'}
+Ниша: ${profile.niche || 'бизнес и управление'}
+Аудитория: ${profile.audience || 'профессионалы LinkedIn'}
+Стиль голоса: ${profile.style || 'профессиональный, экспертный'}
+Язык: русский
+Пиши посты строго в голосе и стиле автора. Без хэштегов если не просят. Без воды.`;
+}
+
+function CopyButton({ text }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  };
+  return (
+    <button className="btn btn-outline btn-sm" onClick={copy}>
+      {copied ? <span className="copy-success">✓ Скопировано</span> : '📋 Копировать'}
+    </button>
+  );
+}
+
+function PostTab({ profile, apiKey }) {
+  const [note, setNote] = useState('');
+  const [tone, setTone] = useState('Профессиональный');
+  const [length, setLength] = useState('средний');
+  const [result, setResult] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const generate = async () => {
+    if (!apiKey) { setError('Введи API Key в баннере выше'); return; }
+    if (!note.trim()) { setError('Напиши заметку'); return; }
+    setError(''); setLoading(true); setResult('');
+    try {
+      const text = await callClaude(
+        apiKey,
+        buildSystemPrompt(profile),
+        `Напиши LinkedIn-пост из этой заметки.\nТональность: ${tone}\nДлина: ${length} (короткий ~150 слов, средний ~250, длинный ~400)\nЗаметка: ${note}`
+      );
+      setResult(text);
+    } catch(e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <div className="card">
+      <h2>📝 Пост из заметки</h2>
+      <div className="field">
+        <label>Твоя заметка или мысль</label>
+        <textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Сегодня провела переговоры с крупным клиентом. Поняла, что главное — не цифры, а доверие..." />
+      </div>
+      <div className="field">
+        <label>Тональность</label>
+        <div className="tone-row">
+          {TONES.map(t => <button key={t} className={`tone-btn ${tone===t?'active':''}`} onClick={()=>setTone(t)}>{t}</button>)}
+        </div>
+      </div>
+      <div className="field">
+        <label>Длина</label>
+        <select value={length} onChange={e=>setLength(e.target.value)}>
+          <option value="короткий">Короткий (~150 слов)</option>
+          <option value="средний">Средний (~250 слов)</option>
+          <option value="длинный">Длинный (~400 слов)</option>
+        </select>
+      </div>
+      <button className="btn" onClick={generate} disabled={loading}>Сгенерировать пост</button>
+      {loading && <div className="loading"><div className="spinner"/>Генерирую пост...</div>}
+      {error && <div className="error">{error}</div>}
+      {result && (
+        <div>
+          <div className="result">{result}</div>
+          <div className="result-actions"><CopyButton text={result} /></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PhotoTab({ profile, apiKey }) {
+  const [desc, setDesc] = useState('');
+  const [tone, setTone] = useState('Личный');
+  const [result, setResult] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const generate = async () => {
+    if (!apiKey) { setError('Введи API Key'); return; }
+    if (!desc.trim()) { setError('Опиши фото'); return; }
+    setError(''); setLoading(true); setResult('');
+    try {
+      const text = await callClaude(
+        apiKey,
+        buildSystemPrompt(profile),
+        `Напиши подпись к фото для LinkedIn.\nТональность: ${tone}\nОписание фото: ${desc}`
+      );
+      setResult(text);
+    } catch(e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <div className="card">
+      <h2>📸 Подпись к фото</h2>
+      <div className="field">
+        <label>Опиши фото (что на нём, где, по какому поводу)</label>
+        <textarea value={desc} onChange={e=>setDesc(e.target.value)} placeholder="Фото с конференции по финансовому управлению в Алматы. Я выступаю на сцене перед аудиторией 200 человек..." />
+      </div>
+      <div className="field">
+        <label>Тональность</label>
+        <div className="tone-row">
+          {TONES.map(t => <button key={t} className={`tone-btn ${tone===t?'active':''}`} onClick={()=>setTone(t)}>{t}</button>)}
+        </div>
+      </div>
+      <button className="btn" onClick={generate} disabled={loading}>Сгенерировать подпись</button>
+      {loading && <div className="loading"><div className="spinner"/>Генерирую подпись...</div>}
+      {error && <div className="error">{error}</div>}
+      {result && (
+        <div>
+          <div className="result">{result}</div>
+          <div className="result-actions"><CopyButton text={result} /></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IdeasTab({ profile, apiKey }) {
+  const [ideas, setIdeas] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const generate = async () => {
+    if (!apiKey) { setError('Введи API Key'); return; }
+    setError(''); setLoading(true); setIdeas([]);
+    try {
+      const text = await callClaude(
+        apiKey,
+        buildSystemPrompt(profile),
+        `Дай 10 идей для LinkedIn-постов для этого эксперта. Каждую идею напиши с новой строки в формате "1. [идея]". Идеи должны быть конкретными, цепляющими, актуальными для ниши.`
+      );
+      const list = text.split('\n').filter(l => l.trim().match(/^\d+\./)).map(l => l.replace(/^\d+\.\s*/, '').trim());
+      setIdeas(list.length ? list : text.split('\n').filter(l=>l.trim()));
+    } catch(e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <div className="card">
+      <h2>💡 Идеи для контента</h2>
+      <p style={{fontSize:13,color:'#666',marginBottom:14}}>10 идей для постов на основе твоего профиля и ниши</p>
+      <button className="btn" onClick={generate} disabled={loading}>Сгенерировать идеи</button>
+      {loading && <div className="loading"><div className="spinner"/>Генерирую идеи...</div>}
+      {error && <div className="error">{error}</div>}
+      {ideas.length > 0 && (
+        <ul className="ideas-list" style={{marginTop:14}}>
+          {ideas.map((idea,i) => (
+            <li key={i}><span className="idea-num">{i+1}.</span><span>{idea}</span></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ProfileTab({ profile, onSave, saved, apiKey, onApiKey }) {
+  const [form, setForm] = useState({
+    name: profile.name || '',
+    niche: profile.niche || '',
+    audience: profile.audience || '',
+    style: profile.style || '',
+  });
+  const [key, setKey] = useState(apiKey);
+
+  const set = (k,v) => setForm(f => ({...f, [k]:v}));
+
+  return (
+    <div className="card">
+      <h2>👤 Профиль бренда</h2>
+      <div className="field">
+        <label>Имя / Название бренда</label>
+        <input value={form.name} onChange={e=>set('name',e.target.value)} placeholder="Анар Утешова" />
+      </div>
+      <div className="field">
+        <label>Ниша / Экспертиза</label>
+        <input value={form.niche} onChange={e=>set('niche',e.target.value)} placeholder="Корпоративное и финансовое управление" />
+      </div>
+      <div className="field">
+        <label>Целевая аудитория</label>
+        <input value={form.audience} onChange={e=>set('audience',e.target.value)} placeholder="Руководители, финансисты, предприниматели" />
+      </div>
+      <div className="field">
+        <label>Голос и стиль</label>
+        <textarea value={form.style} onChange={e=>set('style',e.target.value)} placeholder="Пишу просто о сложном. Без пафоса, с конкретикой. Делюсь реальными кейсами." style={{minHeight:70}} />
+      </div>
+      <button className="btn" onClick={()=>onSave(form)}>Сохранить профиль</button>
+      {saved && <p className="saved-notice">✓ Профиль сохранён</p>}
+
+      <hr style={{margin:'20px 0',borderColor:'#f0f0f0'}} />
+      <h2>🔑 API Key</h2>
+      <div className="field">
+        <label>Claude API Key</label>
+        <div style={{display:'flex',gap:8}}>
+          <input type="password" value={key} onChange={e=>setKey(e.target.value)} placeholder="sk-ant-..." style={{flex:1}} />
+          <button className="btn btn-sm" onClick={()=>onApiKey(key)}>Сохранить</button>
+        </div>
+        <p style={{fontSize:12,color:'#888',marginTop:6}}>Ключ хранится только в браузере. <a href="https://console.anthropic.com" target="_blank" style={{color:'#0a66c2'}}>Получить ключ →</a></p>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
